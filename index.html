@@ -4,91 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
-  <meta name="description" content="x14oji3的学习博客。计算机科学、软件开发与人工智能的学习方向、项目和笔记。">
-  <title>x14oji3的学习博客</title>
+  <meta name="description" content="x14oji3 的学习笔记，按课程归档。">
+  <title>学习笔记 · x14oji3</title>
   <link rel="stylesheet" href="./style.css">
   <script defer src="./theme.js"></script>
-  <link rel="stylesheet" href="./notes/note.css">
 </head>
-<body id="home">
-  <a class="skip" href="#main">跳到正文</a>
+<body>
+  <a class="skip" href="#archive">跳到学习笔记</a>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <a class="wordmark" href="#home" aria-label="x14oji3 首页"><i aria-hidden="true"></i>x14oji3</a>
-      <nav class="nav" aria-label="页面导航">
-        <a href="#home" lang="en">Home</a>
-        <a href="#about" lang="en">About</a>
-        <a href="#learning" lang="en">Learning</a>
-        <a href="#projects" lang="en">Projects</a>
-        <a href="#archive" lang="en">Notes</a>
-        <a href="#contact" lang="en">Contact</a>
-      </nav>
-      <button class="theme" type="button" data-theme-toggle hidden aria-label="切换到深色模式" title="切换到深色模式"><span aria-hidden="true">☾</span></button>
+      <a class="wordmark" href="./index.html" aria-label="x14oji3 主页"><i aria-hidden="true"></i>x14oji3</a>
+      <button class="theme" type="button" data-theme-toggle hidden aria-label="切换到深色模式"><span aria-hidden="true"></span></button>
     </div>
   </header>
-  <main id="main" tabindex="-1">
-    <section class="cover" aria-labelledby="title">
-      <div class="wrap cover-grid">
-        <div class="cover-type">
-          <h1 id="title"><em>x14oji3</em><span>的学习博客</span></h1>
-          <p>我在学习计算机科学与软件开发，喜欢顺着一段代码，弄清它在机器里怎样运行。</p>
-          <div class="actions">
-            <a class="button primary" href="#learning" lang="en">Explore</a>
-            <a class="button secondary" href="https://github.com/x14oji3" lang="en">GitHub</a>
-          </div>
-        </div>
-        <div class="cover-art" aria-hidden="true">
-          <img src="./assets/hero.jpg" width="1440" height="1326" alt="" fetchpriority="high">
-        </div>
-      </div>
+  <main class="wrap archive" id="archive" tabindex="-1">
+    <h1>学习笔记</h1>
+    <section class="archive-group" aria-labelledby="hardware-title">
+      <h2 id="hardware-title"><a href="./notes/computer-hardware/index.html">计算机硬件基础</a></h2>
+      <ul class="archive-list" role="list">
+        <li>
+          <a class="ink-link" href="./notes/mips-single-cycle-cpu/index.html">从零看懂并搭建 MIPS 单周期 CPU</a>
+        </li>
+      </ul>
     </section>
-    <div class="wrap content">
-      <section class="about section" id="about" aria-labelledby="about-title">
-        <h2 id="about-title" lang="en">About <em>Me</em></h2>
-        <div class="about-text">
-          <p class="lead">一条 MIPS 指令，能把汇编代码和电路图连起来。</p>
-          <p>学计算机组成时，我会从程序计数器出发，沿着数据通路追一遍指令。写 Java 时，我关心一条聊天消息怎样从窗口传到另一台电脑。这些具体的问题，也是我想在这里慢慢记下来的东西。</p>
-        </div>
-      </section>
-      <section class="section" id="learning" aria-labelledby="learning-title">
-        <h2 id="learning-title" lang="en">Learning</h2>
-        <div class="subjects">
-          <div class="subject"><span class="subject-mark graph" aria-hidden="true">⋈</span><h3 lang="en">Computer Science</h3><p>图、最短路径与动态规划，关注算法为什么成立。</p></div>
-          <div class="subject"><span class="subject-mark" aria-hidden="true">⌘</span><h3 lang="en">Software Engineering</h3><p>从 Java 类的职责、设计模式到 Socket 通信。</p></div>
-          <div class="subject"><span class="subject-mark" aria-hidden="true">Σ</span><h3 lang="en">Artificial Intelligence</h3><p>跟着张量的形状，理解卷积层与神经网络。</p></div>
-          <div class="subject"><span class="subject-mark code" aria-hidden="true">{ }</span><h3 lang="en">Programming</h3><p>用 C、Java 和 Python 把思路写成能运行的程序。</p></div>
-          <div class="subject"><span class="subject-mark chip" aria-hidden="true"><i></i></span><h3 lang="en">Computer Architecture</h3><p>在 Logisim 中追踪 MIPS 指令的取指、运算与写回。</p></div>
-        </div>
-      </section>
-      <section class="section" id="projects" aria-labelledby="projects-title">
-        <h2 id="projects-title" lang="en">Projects</h2>
-        <div class="project-list">
-          <article class="project">
-            <div class="project-cover"><img src="./assets/homepage.jpg" width="1152" height="640" loading="lazy" alt="本站首页的浅色版式与插画封面"></div>
-            <div class="project-body">
-              <h3>个人学习主页</h3>
-              <p>这个网站的源码。用原生网页技术编排封面、学习方向和笔记入口，适配手机阅读与明暗主题。</p>
-              <ul class="tech" aria-label="项目技术"><li>HTML</li><li>CSS</li><li>JavaScript</li></ul>
-              <a class="ink-link" href="https://github.com/x14oji3/x14oji3.github.io">查看 GitHub 仓库</a>
-            </div>
-          </article>
-        </div>
-      </section>
-      <div class="closing">
-        <section class="notes" id="archive" aria-labelledby="notes-title">
-          <h2 id="notes-title" lang="en">Learning <em>Notes</em></h2>
-          <article class="note-card">
-            <h3><a class="ink-link" href="./notes/mips-single-cycle-cpu/index.html">从零看懂并搭建 MIPS 单周期 CPU</a></h3>
-            <p>从机器码、寄存器和时钟讲起，跟着 Logisim 电路图理解取指、运算、访存与写回。</p>
-          </article>
-        </section>
-        <section class="contact" id="contact" aria-labelledby="contact-title">
-          <h2 id="contact-title" lang="en">Contact</h2>
-          <a class="ink-link" href="https://github.com/x14oji3">GitHub · @x14oji3</a>
-        </section>
-      </div>
-    </div>
   </main>
-  <footer><div class="wrap footer-inner"><small>© 2026 x14oji3</small><a href="#home">返回顶部</a></div></footer>
 </body>
 </html>
