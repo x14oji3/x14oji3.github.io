@@ -1,31 +1,52 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8f7f3">
+  <meta name="theme-color" content="#172029">
   <meta name="description" content="x14oji3 的学习笔记，按课程归档。">
-  <title>学习笔记 · x14oji3</title>
+  <title>x14oji3 的学习博客</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./home.css">
   <script defer src="./theme.js"></script>
 </head>
-<body>
+<body class="blog-home" id="home">
   <a class="skip" href="#archive">跳到学习笔记</a>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <a class="wordmark" href="./index.html" aria-label="x14oji3 主页"><i aria-hidden="true"></i>x14oji3</a>
-      <button class="theme" type="button" data-theme-toggle hidden aria-label="切换到深色模式"><span aria-hidden="true"></span></button>
+      <a class="wordmark" href="#home" aria-label="x14oji3 主页"><i aria-hidden="true"></i>x14oji3</a>
+      <nav class="home-nav" aria-label="主导航">
+        <a href="#home" aria-current="page">首页</a>
+        <a href="#archive">归档</a>
+      </nav>
+      <button class="theme" type="button" data-theme-toggle hidden aria-label="切换到浅色模式"><span aria-hidden="true"></span></button>
     </div>
   </header>
-  <main class="wrap archive" id="archive" tabindex="-1">
-    <h1>学习笔记</h1>
-    <section class="archive-group" aria-labelledby="hardware-title">
-      <h2 id="hardware-title"><a href="./notes/computer-hardware/index.html">计算机硬件基础</a></h2>
-      <ul class="archive-list" role="list">
-        <li>
-          <a class="ink-link" href="./notes/mips-single-cycle-cpu/index.html">从零看懂并搭建 MIPS 单周期 CPU</a>
-        </li>
-      </ul>
+  <main>
+    <section class="home-cover" aria-labelledby="blog-title">
+      <img class="home-cover-image" src="./assets/hero.jpg" width="1440" height="1326" alt="" fetchpriority="high">
+      <div class="wrap home-cover-inner">
+        <h1 id="blog-title"><em>x14oji3</em><span>的学习博客</span></h1>
+      </div>
+    </section>
+    <section class="wrap home-notes" id="archive" aria-labelledby="notes-title" tabindex="-1">
+      <h2 id="notes-title">学习笔记</h2>
+      <details class="course-archive" open>
+        <summary>
+          <span class="course-name">计算机硬件基础</span>
+          <span class="course-count">1 篇</span>
+          <span class="course-disclosure" aria-hidden="true"></span>
+        </summary>
+        <div class="course-content">
+          <ul class="course-notes" role="list">
+            <li>
+              <h3><a class="ink-link" href="./notes/mips-single-cycle-cpu/index.html">从零看懂并搭建 MIPS 单周期 CPU</a></h3>
+              <p>从机器码、寄存器和时钟讲起，跟着 Logisim 电路图理解取指、运算、访存与写回。</p>
+            </li>
+          </ul>
+          <a class="ink-link course-directory" href="./notes/computer-hardware/index.html">课程目录</a>
+        </div>
+      </details>
     </section>
   </main>
 </body>

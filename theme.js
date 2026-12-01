@@ -20,7 +20,7 @@ try {
 } catch {
   // The switch still works for the current page when storage is unavailable.
 }
-showTheme(preference);
+showTheme(preference ?? root.dataset.theme);
 toggle.hidden = false;
 
 toggle.addEventListener("click", () => {
