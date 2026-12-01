@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
+  <meta name="description" content="面向初学者的 Logisim 单周期 CPU 教程。从 MIPS 机器码、寄存器和时钟讲起，跟着原图搭建取指、访存和写回通路。">
+  <title>从零看懂并搭建 MIPS 单周期 CPU · x14oji3</title>
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../note.css">
+  <script defer src="../../theme.js"></script>
+</head>
+<body class="note-page" id="top">
+  <a class="skip" href="#article">跳到正文</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner note-masthead">
+      <a class="wordmark" href="../../index.html" aria-label="x14oji3 主页"><i aria-hidden="true"></i>x14oji3</a>
+      <a class="ink-link note-up" href="../../index.html#archive">返回学习笔记</a>
+      <button class="theme" type="button" data-theme-toggle hidden aria-label="切换到深色模式"><span aria-hidden="true"></span></button>
+    </div>
+  </header>
+  <main class="wrap note-layout" id="article" tabindex="-1">
+    <header class="note-heading">
+      <p class="note-topic">计算机组成原理 · Logisim</p>
+      <h1>从零看懂并搭建 MIPS 单周期 CPU</h1>
+      <p class="note-lead">给电路一条 <code>addu $3,$1,$2</code>，假设 <code>$1</code> 里是 5，<code>$2</code> 里是 7。上升沿之前，加法器已经算出 12，<code>$3</code> 还保留着旧值。上升沿之后，<code>$3</code> 保存了 12，PC 指向下一条指令。要解释清楚这两个时刻，先从数字电路里最基本的信号说起。</p>
+    </header>
+    <nav class="note-toc" aria-labelledby="note-toc-title">
+      <h2 id="note-toc-title">目录</h2>
+      <ol>
+        <li><a href="#basics">一 先补齐看电路需要的基础</a></li>
+<li><a href="#cpu-overview">二 沿着四条指令看整台 CPU</a></li>
+<li><a href="#fetch">三 先搭 Fetch 让 PC 稳定地前进</a></li>
+<li><a href="#registers-and-memory">四 在 main 拆字段并接 GRF 和 DataMemory</a></li>
+<li><a href="#main">五 在 main 把指令请求送回公共部件</a></li>
+<li><a href="#instructions">六 照图接通各条指令</a></li>
+<li><a href="#test-programs">七 把机器码放进 ROM 逐拍验证</a></li>
+<li><a href="#grading-ports">八 按题图整理提交端口</a></li>
+<li><a href="#course-screenshots">附录 课程原图</a></li>
+<li><a href="#references">资料</a></li>
+      </ol>
+    </nav>
+    <article class="note-content" aria-label="从零看懂并搭建 MIPS 单周期 CPU">
+      <section aria-labelledby="basics">
+<h2 id="basics">一 先补齐看电路需要的基础</h2>
+<h3 id="section-1">一根线到底能传多大的数</h3>
+<p>数字电路用一位（bit）记录一个 0 或 1。把多位放在一起，就能表示较大的数。一组 8 位是 1 字节（byte），这个实验里一个字（word）是 32 位，也就是 4 字节。十六进制用一位数字表示 4 位二进制，因此 <code>0000000C</code> 正好能把一个 32 位数写完整，最后的 <code>C</code> 对应十进制的 12。</p>
+<p>Logisim 里一条画出来的线可以是一位，也可以是一束多位信号。时钟和写使能通常只需要 1 位。32 个寄存器需要 5 位编号，因为 5 位能表示 0 到 31。寄存器里保存的值有 32 位。看图时先问这根线传的是<strong>开关、编号，还是完整的数据</strong>。把 5 位的编号接进 32 位加法器，电路就会报位宽不匹配。即使编号与数据碰巧写成同一个数字，两者仍有不同的作用。</p>
+<p><code>x[31:26]</code> 表示从第 31 位取到第 26 位，两端都算在内，所以一共 6 位。最低位编号是 0。讲到 <code>PC[6:2]</code> 时，可以让听众把第 6、5、4、3、2 位数一遍。这五位接到 ROM 上，正好可以选择 32 个位置。</p>
+<p>可以在黑板上先写一个短的二进制数 <code>10110110</code>，从右往左标上 0 到 7。取 <code>[3:0]</code> 得到 <code>0110</code>，也就是 6。取 <code>[7:4]</code> 得到 <code>1011</code>，也就是十六进制 B。这就是后面拆机器码和取地址位段的同一种操作。保留哪些位由 Splitter 的属性决定，导线画在上方还是下方不会改变这些位的含义。</p>
+<h3 id="section-2">指令里的字段是什么意思</h3>
+<p>汇编语句 <code>addu $3,$1,$2</code> 写给人看，ROM 里实际保存的是机器码 <code>0x00221821</code>。CPU 根据固定的位段来读这串比特。可以先把它按 R 型格式切开，然后从左到右认一遍。</p>
+<pre tabindex="0"><code>  op    rs    rt    rd   shamt funct
+000000 00001 00010 00011 00000 100001</code></pre>
+<p>最前面六位的操作码（Opcode）为 0，在本实验这组指令中表示接着看最右边的功能码（Funct）。最右边六位是 <code>100001</code>，也就是十六进制 <code>21</code>，用来识别 <code>ADDU</code>。中间的 <code>rs=1</code> 与 <code>rt=2</code> 告诉寄存器堆读 <code>$1</code> 和 <code>$2</code>，<code>rd=3</code> 指定写 <code>$3</code>。其中 <code>shamt</code> 是移位量字段，<code>ADDU</code> 不使用它。</p>
+<p>同一组位在不同格式下会有不同用途。<code>ORI</code>、<code>LW</code>、<code>SW</code> 与 <code>BEQ</code> 属于 I 型，低 16 位一起作为立即数。<code>J</code> 属于 J 型，低 26 位一起作为目标地址字段。因此，拆线时可以同时引出 <code>funct6</code>、<code>imm16</code> 和 <code>index26</code>，它们的范围可以重叠。真正执行时，译码只会让对应的指令框使用自己的字段。</p>
+<p>可以马上换一道小题验一下。<code>ori $2,$1,0x0034</code> 的编码是 <code>34220034</code>。从操作码认出 ORI 后，把 <code>rs</code> 读作源寄存器 1，把 <code>rt</code> 读作目标寄存器 2。低 16 位全部交给立即数扩展器。这条指令的低五位仍属于立即数，写回编号要从第 20 位到第 16 位取。同样叫 <code>rt</code> 的字段，在 <code>addu</code> 中用来读第二个操作数，在这条 <code>ori</code> 中则用来指定写回位置。</p>
+<h3 id="section-3">立即数从 16 位变成 32 位</h3>
+<p>看到扩展器，先判断这条指令想怎样解释立即数。<code>ori</code> 使用零扩展，左边补 16 个 0。比如 <code>0x8005</code> 会变成 <code>0x00008005</code>。然后对两个 32 位数逐位做或，只要某一列有一个 1，结果这一位就是 1。可以用低四位演示。<code>0101 OR 0011 = 0111</code>，因为两个操作数的第 2、1、0 位中至少有一个 1。</p>
+<p>访存和分支的偏移可以为负数，所以要做符号扩展，把原来最高位的值复制到左边。16 位的 <code>0xFFFC</code> 表示 −4。扩展到 32 位后是 <code>0xFFFFFFFC</code>，依然表示 −4。基址为 8 时，计算出的地址就是 <code>8 + (−4) = 4</code>。若用零扩展，得到的会是 <code>0x0000FFFC</code>，加出来的地址就不同了。</p>
+<p>为什么拷贝最高位能保留负数？16 位补码中的 −4 写作 <code>2¹⁶−4</code>，对应 <code>FFFC</code>。32 位补码中的 −4 写作 <code>2³²−4</code>，对应 <code>FFFFFFFC</code>。两种写法的低 16 位一样，差在高位补了 1。课堂演示可以把 <code>0x8005</code> 分别送给零扩展器和符号扩展器。两个探针会分别显示 <code>00008005</code> 与 <code>FFFF8005</code>，之后再问 ORI 应接其中哪一路。</p>
+<p>这台 CPU 的加减结果保留低 32 位。比如 <code>0xFFFFFFFF + 1</code> 的低 32 位是 0。这里 <code>ADDU</code> 和 <code>SUBU</code> 的 <code>U</code> 表示算术溢出不触发异常，负数的补码仍然可以作为操作数。配套截图里有兼容 <code>ADD</code> 和 <code>SUB</code> 的译码方式，但这套电路没有额外实现标准有符号加减的溢出异常。</p>
+<h3 id="section-4">指令和数据分别存在哪里</h3>
+<p>PC 是一个专门保存<strong>当前指令地址</strong>的寄存器。比如 PC 显示 <code>0x00003000</code>，Fetch 就从这个地址对应的 ROM 字槽取出机器码。ROM 是指令存储器，程序先装进去，CPU 运行时按地址读取它。ROM 里出现的 <code>00221821</code> 是这条指令的编码。</p>
+<p>GRF 是通用寄存器堆，存着 <code>$0</code> 到 <code>$31</code> 当前的值。假设 <code>$1</code> 里是 5，<code>$2</code> 里是 7，这两个数来自 GRF。<code>$0</code> 固定为 0，可以用作零值来源。数据 RAM 保存程序读写的数据。例如程序先把 12 存入内存，稍后再把它取出来，这两步分别由 <code>sw</code> 和 <code>lw</code> 完成。</p>
+<p>地址要带着单位读。当前设计里，PC 和访存运算得到的都是字节地址。ROM 与 RAM 都按 32 位一格存放，一个槽容纳 4 个字节，所以字节地址每增加 4，字槽编号才加 1。比如数据地址 <code>0x08</code> 指到 RAM 的第 2 槽。实验给 ROM 和 RAM 各 32 槽，所以两块存储器实际只需要 5 位的槽号。</p>
+<h3 id="section-5">组合电路会先算好 时钟负责保存</h3>
+<p>先放一个加法器，给它 5 和 7，输入稳定后输出就是 12。改动输入，输出也会跟着变。加法器、比较器、Splitter 和 MUX 都属于组合电路。这些电路给出当前输入对应的结果。</p>
+<p>再看寄存器。左侧的 D 是打算保存的新值，右侧的 Q 是已经保存的值。D 变成 12 时，Q 可以还保持在 0。时钟从 0 到 1 的那一刻叫上升沿。在写入条件满足时，Q 才更新成 12。把时钟点回 0 是下降沿，本电路的这些写入端在此时保持原状态。</p>
+<p>用手动时钟调试，可以记住两个观察位置。点上升沿之前，检查比较结果、地址、写使能和写数据是否准备好。点上升沿之后，查看 PC、目标寄存器或 RAM 槽有没有真的改变。此时显示的指令可能已经变了，因为 PC 开始取下一条指令。</p>
+<h3 id="section-6">Logisim 图上的几种常见元件</h3>
+<p><strong>Splitter 用来拆线或拼线。</strong> 根据属性中的位号判断各支路传的是哪几位。拆指令字段时，一侧接 32 位机器码，另一侧按位号分出各字段。拼 <code>J</code> 的地址时，可以把它反向使用，让 4 位、26 位和 2 位合成一组 32 位。</p>
+<p><strong>MUX 用选择端决定送哪一路。</strong> 一个二选一 MUX 有输入 0、输入 1 和一位选择信号。选择端为 0 时走输入 0，为 1 时走输入 1。Fetch 用它在顺序地址、跳转目标和复位地址之间选择。时钟接在寄存器上，MUX 只是提前给出要写入的内容。</p>
+<p><strong>Tunnel 用名字连接同一张图里的网络。</strong> 同一电路中的同名 Tunnel 要保持相同位宽。跨子电路时，信号先通过子电路的引脚进出。例如 Fetch 的 <code>Instruction</code> 要通过输出引脚送到 <code>main</code>，再由主图里的 Tunnel 分发。Probe 是用来观察值的探针，评测要读取的端口应使用设为输出的 Pin。</p>
+<p><strong>三态缓冲器可以把自己的输出从公共线上释放。</strong> 三角形左端接要送出去的值，底部接控制。底部是 1 时，左边的值传到右边。底部是 0 时，输出进入高阻 <code>Z</code>，相当于这个指令框松开了这根线。多条指令共享写回线路时，只有正在执行的那条指令负责驱动。若两路同时驱动了不同的有效值，仿真可能报冲突。</p>
+<p>下拉电阻负责空闲时的值。所有驱动器都释放时，它把总线拉到 0。有指令驱动时，线上呈现该指令给出的值。例如 <code>regWriteEnable</code> 空闲时保持 0，寄存器堆就不会收到写入请求。可以把一盏探针接在总线上，观察两个指令框轮流打开时的值。例如 ADDU 关着、ORI 开着，探针应显示 ORI 送出的结果。两个都关时，探针应显示下拉提供的 0。</p>
+</section>
+<section aria-labelledby="cpu-overview">
+<h2 id="cpu-overview">二 沿着四条指令看整台 CPU</h2>
+<p>先把画布上方分成三个公共部件来看。<code>Fetch</code> 负责取出当前指令并为 PC 准备下一地址。<code>GRF</code> 根据指令的寄存器编号提供操作数，也接收写回结果。<code>DataMemory</code> 保存程序通过访存指令读写的数据。指令区放在 <code>main</code>，由当前机器码选中对应的译码和运算线路，再把请求送回公共部件。</p>
+<p>一条指令通常依次经历取指、解释字段、读取操作数、计算结果。若它访问 RAM，地址算好后还要经过内存。计算、读寄存器和读 RAM 都可以在一个周期内依次稳定。到上升沿，PC 与这一拍需要写的状态一起提交。以 <code>ADDU</code> 为例，取指和读寄存器在前，写回在后，中间没有再用一个时钟沿把加法单独分成一拍。</p>
+<h3 id="section-7">ADDU 的结果流向寄存器</h3>
+<p>假设 <code>PC=0x3000</code>，ROM 读出 <code>addu $3,$1,$2</code>。拆字段后，GRF 的 <code>A1</code> 收到 1，<code>A2</code> 收到 2，两个读口给出 5 与 7。加法器接收这两个值，得到 12。因为编码匹配 ADDU，它的指令框将写使能、编号 3、数据 12 一起送到 GRF。此时 <code>PC+4</code> 也已经算出。上升沿一到，<code>$3</code> 存下 12，PC 前进到 <code>0x3004</code>。</p>
+<h3 id="section-8">SW 和 LW 经过同一个 RAM</h3>
+<p>把 <code>$1</code> 设为 8，把 <code>$2</code> 设为 <code>0x2A</code>，先执行 <code>sw $2,-4($1)</code>。有效地址是 4，对应 RAM 槽 1。上升沿之前，地址、数据和写使能先到 RAM。上升沿之后，第 1 槽才变成 <code>0x2A</code>。接着执行 <code>lw $3,-4($1)</code>，算出的地址一样。RAM 读口在沿前给出 <code>0x2A</code>，指令框把这个数送到 GRF，沿后 <code>$3</code> 保存它。可以让听众分别沿图追踪 <code>SW</code> 从 GRF 到 RAM 的路径，以及 <code>LW</code> 从 RAM 回到 GRF 的路径。</p>
+<h3 id="section-9">J 的结果流回 Fetch</h3>
+<p>当前地址为 <code>0x300C</code>，如果选择顺序执行，下一拍应该去 <code>0x3010</code>。此时若读到 <code>j 0x3018</code>，J 框会准备好 <code>0x3018</code>，同时把改写 PC 的使能拉到 1。Fetch 的 MUX 在沿前选中目标，沿后 PC 才更新。<code>BEQ</code> 也向 Fetch 送出目标地址。它还会先比较两个寄存器，只有它们相等时才发出改写请求。</p>
+<p>实际的 <code>main</code> 可以分成上方公共区和下方指令区。先验证上方能取指、拆字段、读寄存器和读写 RAM。之后给每条指令接各自的比较与运算线路。第一次联调可以先接 <code>ORI</code>，用它给寄存器赋值，再接 <code>ADDU</code> 做一次非零计算，最后接 <code>J</code> 看 PC 是否按目标前进。</p>
+</section>
+<section aria-labelledby="fetch">
+<h2 id="fetch">三 先搭 Fetch 让 PC 稳定地前进</h2>
+<figure><a href="./images/fetch-ports.png" title="打开原图"><img src="./images/fetch-ports.png" alt="Fetch 对外接收时钟、复位和改写 PC 的请求" width="643" height="268" loading="lazy" decoding="async" style="--figure-width:643px"></a><figcaption>图 1  Fetch 对外接收时钟、复位和改写 PC 的请求</figcaption></figure>
+<p>Fetch 的输入是 <code>Clock</code>、<code>Reset</code>、<code>pcWriteEnable</code> 和 <code>pcOutputData</code>。前两根线给出更新时刻和复位状态，后两根线分别表示“本拍是否采用目标地址”和“目标地址是多少”。前三根是 1 位，目标地址是 32 位。Fetch 给出三路 32 位输出，<code>PC</code> 是当前指令地址，<code>PC4</code> 是顺序地址，<code>Instruction</code> 是 ROM 正在输出的机器码。</p>
+<h3 id="section-10">第一步 把当前 PC 存住</h3>
+<p>先放一个 32 位 Register，触发方式选上升沿。D 端接 <code>NextPC</code>，Q 端接 <code>PC</code>，<code>en</code> 接常量 1。底部的小三角接 <code>Clock</code>，寄存器自带的清零端接常量 0。实验需要的复位值是 <code>0x3000</code>，后面通过 D 端送进去。</p>
+<figure><a href="./images/pc-register.png" title="打开原图"><img src="./images/pc-register.png" alt="PC 寄存器的 D、Q、时钟与使能连线" width="348" height="385" loading="lazy" decoding="async" style="--figure-width:348px"></a><figcaption>图 2  PC 寄存器的 D、Q、时钟与使能连线</figcaption></figure>
+<p>再放一个 32 位 Adder，输入接 <code>PC</code> 与常量 4，进位输入接 0，输出叫 <code>PC4</code>。可以暂时把 <code>PC4</code> 直接接回 <code>NextPC</code>，给几次上升沿检查 PC 是否每拍只增加 4。调试时把时钟拨回低电平，再给下一次上升沿。</p>
+<h3 id="section-11">第二步 在反馈线上加入两个选择器</h3>
+<figure><a href="./images/next-pc.png" title="打开原图"><img src="./images/next-pc.png" alt="PC 改写请求与复位的选择顺序" width="1122" height="229" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 3  PC 改写请求与复位的选择顺序</figcaption></figure>
+<p>第一个 MUX 的输入 0 接 <code>PC4</code>，输入 1 接 <code>pcOutputData</code>，选择端接 <code>pcWriteEnable</code>，输出叫 <code>RequestedPC</code>。这样平时走顺序地址，有跳转或分支请求时才走目标。</p>
+<p>第二个 MUX 的输入 0 接 <code>RequestedPC</code>，输入 1 接 32 位常量 <code>0x00003000</code>，选择端接 <code>Reset</code>，输出接回 PC 的 D 端。复位选择放在最后一级，所以它有优先权。拉高 <code>Reset</code> 后先看 D 端，这时应该已经选中 <code>0x3000</code>。给一次上升沿后再看 Q 端，PC 此时才保存 <code>0x3000</code>。如果 D 值正确而 Q 值保持旧值，应该先排查时钟、使能和触发方式。</p>
+<figure><a href="./images/fetch-test.png" title="打开原图"><img src="./images/fetch-test.png" alt="Fetch 单独调试时可观察 PC、PC4 和机器码" width="907" height="543" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 4  Fetch 单独调试时可观察 PC、PC4 和机器码</figcaption></figure>
+<h3 id="section-12">第三步 给 ROM 一个五位的槽号</h3>
+<figure><a href="./images/rom-index.png" title="打开原图"><img src="./images/rom-index.png" alt="用 Splitter 取 PC 的第 6 到第 2 位作为 ROMIndex" width="588" height="370" loading="lazy" decoding="async" style="--figure-width:588px"></a><figcaption>图 5  用 Splitter 取 PC 的第 6 到第 2 位作为 ROMIndex</figcaption></figure>
+<p>ROM 共 32 个字槽，每格放一条 32 位指令。PC 本身是字节地址。对齐的指令地址低两位为 00，可以先右移 2 位，再取右移结果的低五位。这就是 <code>ROMIndex = PC[6:2]</code>。</p>
+<p>例如 <code>PC=0x3000</code> 时索引为 0，<code>PC=0x3004</code> 时索引为 1，<code>PC=0x3008</code> 时索引为 2。复位地址 <code>0x3000</code> 正好按 128 字节对齐，所以这段地址从物理槽 0 开始。<code>0x307C</code> 对应最后一格，<code>0x3080</code> 再取这五位会回到第 0 格。课下测试时，把程序和有效跳转目标放在这 32 格对应的地址范围内。</p>
+<p>把 ROM 的地址位宽设为 5，数据位宽设为 32。给 <code>PC</code> 接 Splitter，引出 <code>[6:2]</code> 接 ROM 的 <code>A</code>，<code>sel</code> 接 1，数据端 <code>D</code> 输出 <code>Instruction</code>。在第 0 和第 1 格各放一条不同的指令，复位后单步一次。沿前应读到第 0 格，沿后 PC 到 <code>0x3004</code>，指令应换成第 1 格的内容。</p>
+</section>
+<section aria-labelledby="registers-and-memory">
+<h2 id="registers-and-memory">四 在 main 拆字段并接 GRF 和 DataMemory</h2>
+<h3 id="section-13">拆字段时按位号对照</h3>
+<figure><a href="./images/instruction-fields.png" title="打开原图"><img src="./images/instruction-fields.png" alt="指令字的字段分发与位号" width="447" height="544" loading="lazy" decoding="async" style="--figure-width:447px"></a><figcaption>图 6  指令字的字段分发与位号</figcaption></figure>
+<p>拿一条 32 位 <code>Instruction</code> 接到 Splitter。在 <code>main</code> 引出 <code>op6=Instruction[31:26]</code>，接到各指令框的操作码比较器。<code>rsId=Instruction[25:21]</code> 和 <code>rtId=Instruction[20:16]</code> 接两个寄存器读地址。<code>rd5=Instruction[15:11]</code> 给这里的 R 型加减指令用作目标编号，<code>funct6=Instruction[5:0]</code> 用来细分 R 型指令。</p>
+<p>低 16 位再单独引出 <code>imm16</code>，低 26 位引出 <code>index26</code>。截图中还有 <code>funct5=funct6[5:1]</code>，是从完整功能码去掉最低位后的辅助线。<code>ADD</code> 的功能码是 <code>0x20</code>，<code>ADDU</code> 是 <code>0x21</code>，去掉最低位后都会得到 <code>0x10</code>。<code>SUB</code> 的 <code>0x22</code> 和 <code>SUBU</code> 的 <code>0x23</code> 同理，都会得到 <code>0x11</code>。若要只匹配课程要求的 <code>ADDU</code> 和 <code>SUBU</code>，可以直接比较完整的 <code>funct6</code>。</p>
+<p>用机器码 <code>00221821</code> 调试分线区。探针应看到 <code>op6=00</code>、<code>rsId=01</code>、<code>rtId=02</code>、<code>rd5=03</code>、<code>funct6=21</code>，这些数以十六进制显示。若连这一组编号都对不上，先检查 Splitter 是否多取或少取了一位，接着检查 Tunnel 的位宽与标签。</p>
+<h3 id="section-14">GRF 先按编号读，再等时钟写</h3>
+<figure><a href="./images/grf.png" title="打开原图"><img src="./images/grf.png" alt="GRF 的两个读地址和一个写回接口" width="592" height="448" loading="lazy" decoding="async" style="--figure-width:592px"></a><figcaption>图 7  GRF 的两个读地址和一个写回接口</figcaption></figure>
+<p>课程给出的 GRF 可以直接放进 <code>main</code>。两个读地址 <code>A1</code>、<code>A2</code> 分别接 5 位的 <code>rsId</code>、<code>rtId</code>。两个读口 <code>RD1</code>、<code>RD2</code> 分别输出 32 位的 <code>rsData</code>、<code>rtData</code>。只要编号和寄存器内容稳定，读口就能给出结果。<code>ORI</code> 只用 <code>RD1</code>，而 <code>ADDU</code> 和 <code>BEQ</code> 都要用到两个读口。</p>
+<p>写回时，把 <code>regWriteEnable</code> 接到 <code>WE</code>，<code>regId</code> 接到 5 位写地址 <code>A3</code>，<code>regOutputData</code> 接到 32 位写数据 <code>WD</code>。再接公共时钟和复位。假设 <code>WE=1</code>、<code>A3=3</code>、<code>WD=12</code>，给一个上升沿，<code>$3</code> 就应保存 12。若 <code>WE=0</code>，即使地址与数据线上有值，也不会发生这次写入。</p>
+<p>这里有一个现场适合追问的例子。<code>addu $1,$1,$2</code> 同时读写 <code>$1</code>，本拍参与加法的是上升沿前的旧 <code>$1</code>。当旧值是 5、<code>$2</code> 为 7，沿前 <code>WD</code> 应该是 12，上升沿把 12 存进 <code>$1</code>，沿后读口才会显示新值。检查已提交的结果时，从 <code>main</code> 打开正在运行的 GRF 实例，查看那个寄存器里实际保存的数。</p>
+<h3 id="section-15">DataMemory 把字节地址变成 RAM 槽</h3>
+<figure><a href="./images/data-memory-ports.png" title="打开原图"><img src="./images/data-memory-ports.png" alt="main 中 DataMemory 的读写请求与返回线" width="1081" height="366" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 8  main 中 DataMemory 的读写请求与返回线</figcaption></figure>
+<p>访存请求先给一个 32 位的有效字节地址 <code>memoryReadOrWriteAddress</code>。DataMemory 取地址的 <code>[6:2]</code>，得到 5 位 <code>MemWordIndex</code>，接到 RAM 的地址口 <code>A</code>。这个实验使用 <code>0x00</code> 到 <code>0x7C</code> 之间按 4 字节对齐的地址。省略其他位意味着越界地址可能映射到已有的槽。例如 <code>SW</code> 计算出有效地址 4，RAM 实际写第 1 槽。<code>LW</code> 随后使用同样的字节地址，就会读回同一格。</p>
+<figure><a href="./images/ram-signals.png" title="打开原图"><img src="./images/ram-signals.png" alt="DataMemory 内部的地址分线和接口观察点" width="1662" height="802" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 9  DataMemory 内部的地址分线和接口观察点</figcaption></figure>
+<p><code>LW</code> 与 <code>SW</code> 的立即数是字节偏移。先将偏移符号扩展，再与 <code>rsData</code> 相加，得到完整的字节地址。直到地址进入 DataMemory，才取出适合实验 RAM 的槽号。<code>BEQ</code> 的偏移则以指令字计，因此它在相加前需要左移两位。把缩放放在正确的位置，是访存和分支接线时很容易丢掉的一步。</p>
+<h3 id="section-16">用独立写口和读口检查 RAM</h3>
+<figure><a href="./images/ram-wiring.png" title="打开原图"><img src="./images/ram-wiring.png" alt="分离式 RAM 的数据口 地址口和控制线" width="816" height="645" loading="lazy" decoding="async" style="--figure-width:816px"></a><figcaption>图 10  分离式 RAM 的数据口 地址口和控制线</figcaption></figure>
+<p>RAM 地址位宽设为 5，数据位宽设为 32。选用 <code>Separate load and store ports</code>，把左侧数据输入 <code>D</code> 接到 <code>memoryWriteOutputData</code>，右侧读数据输出 <code>D</code> 接到 <code>memoryReadInputData</code>。<code>memoryWriteEnable</code> 接 <code>str</code>，<code>memoryReadEnable</code> 接 <code>ld</code>。<code>sel</code> 接常量 1，表示选中这个 RAM。时钟接小三角，复位接 <code>clr</code>。</p>
+<p>先独立测写。给字节地址 <code>0x08</code>，写数据给 <code>0x2A</code>，<code>str=1</code>，在复位释放的情况下给一个上升沿，第 2 槽应更新。再测读。关闭写请求，设 <code>ld=1</code>，保持地址有效，右侧应读回 <code>0x2A</code>，这一步不用再等一次时钟。截图里读使能为 0 时，输出可能出现一串 <code>x</code>，因为 RAM 此时没有给出有效读数据。查读数异常前，先核对 <code>ld</code>、<code>sel</code> 和地址是否正确。</p>
+</section>
+<section aria-labelledby="main">
+<h2 id="main">五 在 main 把指令请求送回公共部件</h2>
+<figure><a href="./images/fetch-in-main.png" title="打开原图"><img src="./images/fetch-in-main.png" alt="main 中的公共时钟、复位和 Run" width="849" height="319" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 11  main 中的公共时钟、复位和 Run</figcaption></figure>
+<p><code>main</code> 的上方放 Fetch、字段拆分、GRF 和 DataMemory。公共 <code>Clock</code> 送到三个部件，<code>Reset</code> 分发到各自的复位端。<code>Reset</code> 经 NOT 门得到 <code>Run</code>，也就是复位释放时为 1。因此复位期间，这组指令框的请求都处于关闭状态。</p>
+<p>讲整机连线时，追一条寄存器写回路径就够直观。<code>Instruction</code> 从 Fetch 出来，<code>rsId</code>、<code>rtId</code> 进入 GRF，<code>rsData</code>、<code>rtData</code> 回到当前指令框。指令框计算出结果，再通过三态缓冲器驱动公共写回线。<code>regWriteEnable</code> 表示允许写，<code>regId</code> 表示写到哪里，<code>regOutputData</code> 给出写入的数。</p>
+<p>访存和跳转的控制思路一样。读 RAM 时向公共线上送 <code>memoryReadEnable</code> 与字节地址，返回值从 <code>memoryReadInputData</code> 回到指令框。写 RAM 时送 <code>memoryWriteEnable</code>、字节地址和 <code>memoryWriteOutputData</code>。跳转时，给 <code>pcWriteEnable</code> 置 1，并将计算好的目标放在 <code>pcOutputData</code> 上。哪个状态部件要在这拍改变，就沿它的请求线往回找到对应的指令框。</p>
+<figure><a href="./images/pull-down-bus.png" title="打开原图"><img src="./images/pull-down-bus.png" alt="共用写回线路上的下拉电阻和探针" width="658" height="417" loading="lazy" decoding="async" style="--figure-width:658px"></a><figcaption>图 12  共用写回线路上的下拉电阻和探针</figcaption></figure>
+<p>配套截图中的上、中、下三路缓冲器，都吃同一根译码使能。上路的输入是常量 1，另外两路输入是真实的编号和结果。控制门判断“编码匹配，并且 <code>Run=1</code>”，三个缓冲器才一起打开。没有指令驱动某组请求时，该组线路通过下拉保持空闲。特别要检查 1 位的使能线，空闲时应为 0。三态驱动和默认下拉配对后，多条指令才能把请求送到相同的 GRF、RAM 或 PC 接口。</p>
+</section>
+<section aria-labelledby="instructions">
+<h2 id="instructions">六 照图接通各条指令</h2>
+<h3 id="section-17">ADDU 从两个寄存器取值并写回 rd</h3>
+<figure><a href="./images/addu.png" title="打开原图"><img src="./images/addu.png" alt="加法与三路寄存器写回请求" width="808" height="370" loading="lazy" decoding="async" style="--figure-width:808px"></a><figcaption>图 13  加法与三路寄存器写回请求</figcaption></figure>
+<p>首先，判断是不是 <code>ADDU</code>。两个 6 位比较器分别检查 <code>op6=0x00</code>、<code>funct6=0x21</code>。使用比较器的等于输出并与 <code>Run</code> 相与，得到加法框的使能。如果照截图用 <code>funct5=0x10</code>，加法框就会同时匹配 <code>ADD</code> 和 <code>ADDU</code>。选择一种译码接法即可。</p>
+<p>接着算要写的值。把 <code>rsData</code> 和 <code>rtData</code> 接到 32 位 Adder，进位输入接 0。寄存器编号 <code>rd5</code> 留给写回端。图右侧的三个缓冲器从上到下分别传写使能、写编号和写数据。最上面是 1 位，左端接常量 1，右端接 <code>regWriteEnable</code>。中间是 5 位，左端接 <code>rd5</code>，右端接 <code>regId</code>。最下面是 32 位，左端接加法器结果，右端接 <code>regOutputData</code>。三个底部共同接加法框使能。</p>
+<p>现在输入 <code>00221821</code>，用 <code>ori</code> 或手动调试在 <code>$1</code> 放 5、在 <code>$2</code> 放 7。沿前应看到加法框输出写使能 1、写编号 3、写数据 <code>0000000C</code>。沿后查看 <code>$3</code> 是否保存了 12。沿后主图上的写回信号会随下一条指令变化，检查上一条的执行结果时，应读取寄存器已经保存的值。</p>
+<h3 id="section-18">J 拼出目标地址并选择下一条指令</h3>
+<figure><a href="./images/jump.png" title="打开原图"><img src="./images/jump.png" alt="J 框中的目标拼接和两路 PC 请求" width="876" height="453" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 14  J 框中的目标拼接和两路 PC 请求</figcaption></figure>
+<p><code>J</code> 只需比较 <code>op6=0x02</code>，结果与 <code>Run</code> 相与后用来打开两路三态缓冲器。目标地址的最高 4 位用 <code>PC4[31:28]</code>，中间 26 位用 <code>index26</code>，最低两位接常量 00。使用 Splitter 按 <code>[31:28]</code>、<code>[27:2]</code>、<code>[1:0]</code> 的顺序连接三个支路，再从 32 位端取得拼接结果。</p>
+<p>最低两位补 0 等价于把这个目标字段乘 4，换成按字节计的地址。比如 <code>PC=0x300C</code> 时读到 <code>08000C06</code>，<code>PC4=0x3010</code>，最高四位为 0，<code>index26=0xC06</code>，拼出的目标是 <code>0x3018</code>。需要完整检查高位时，可以再测一个 <code>PC4</code> 高四位不为 0 的输入。</p>
+<p>一路缓冲器把常量 1 送到 <code>pcWriteEnable</code>，另一路把目标送到 <code>pcOutputData</code>。这两路让 Fetch 在上升沿之前选好 <code>NextPC</code>。沿后 PC 应跳到目标。这个教学模型按题目的直接跳转行为搭建，跳转指令结束后的下一拍从目标地址取指。</p>
+<h3 id="section-19">ORI 先补零再做按位或</h3>
+<figure><a href="./images/ori.png" title="打开原图"><img src="./images/ori.png" alt="ORI 的零扩展、按位或和寄存器写回" width="838" height="463" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 15  ORI 的零扩展、按位或和寄存器写回</figcaption></figure>
+<p><code>ORI</code> 的译码是 <code>op6=0x0D</code>，同样要与 <code>Run</code> 相与。<code>imm16</code> 先经过 16 位到 32 位的零扩展器，再与 <code>rsData</code> 接到 32 位 OR Gate。看到算出的结果后，再沿三路缓冲器找写回端。上路送写使能常量 1，中路送 <code>rtId</code>，下路送 OR Gate 的输出。<code>ORI</code> 的目标编号来自 <code>rtId</code>，而 <code>ADDU</code> 的目标来自 <code>rd5</code>。</p>
+<p>可以用两条指令确认数据和编号都接对。先用 <code>ori $1,$0,0x0012</code> 把 <code>0x12</code> 放进 <code>$1</code>，然后执行 <code>ori $4,$1,0x0081</code>。第二条应从 <code>$1</code> 取数，运算结果 <code>0x93</code> 应写到 <code>$4</code>。再换成 <code>ori $4,$0,0x8005</code>，结果应为 <code>0x00008005</code>，这个例子可以单独检查扩展器的设置。</p>
+<h3 id="section-20">SUBU 在相同的写回路径上换成减法</h3>
+<figure><a href="./images/subu.png" title="打开原图"><img src="./images/subu.png" alt="图中的减法器和三路寄存器写回" width="825" height="337" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 16  图中的减法器和三路寄存器写回</figcaption></figure>
+<p>只匹配 <code>SUBU</code> 时比较 <code>op6=0x00</code>、<code>funct6=0x23</code>。截图中的 <code>funct5=0x11</code> 可以兼容 <code>SUB</code> 与 <code>SUBU</code>。运算元件换成 32 位 Subtractor，<code>rsData</code> 接被减数，<code>rtData</code> 接减数，借位输入接 0，目标仍是 <code>rd5</code>。试一次 <code>9−4</code> 得 5，再交换两个源值，结果的低 32 位应是 <code>FFFFFFFB</code>。第二次测试有用，因为单看加法常看不出两个数据口是否接反，减法可以直接区分。</p>
+<h3 id="section-21">LW 和 SW 从同一个地址公式开始</h3>
+<p><code>LW</code> 的操作码是 <code>0x23</code>，<code>SW</code> 是 <code>0x2B</code>。两条指令都把 <code>imm16</code> 符号扩展后与 <code>rsData</code> 相加，输出有效字节地址。<code>SW</code> 匹配时再送出 <code>memoryWriteEnable</code> 和 <code>rtData</code>，后者成为 RAM 的写数据。<code>LW</code> 匹配时送出 <code>memoryReadEnable</code>，将 RAM 的返回值接到 GRF 写回一组线路，目标是 <code>rtId</code>。</p>
+<p>搭 <code>LW</code> 时先观察沿前的字节地址，再查 RAM 是否已给出读数，最后核对 <code>regOutputData</code> 是否等于 RAM 的读数。给一个上升沿之后再查 <code>rtId</code> 对应的寄存器。搭 <code>SW</code> 时，在沿前观察内存地址和写数据，沿后打开 RAM 的运行实例查看相应槽。</p>
+<h3 id="section-22">BEQ 要同时满足译码和相等条件</h3>
+<p><code>BEQ</code> 的操作码是 <code>0x04</code>。它还要比较两个 <strong>32 位寄存器值</strong>，用 <code>rsData</code> 与 <code>rtData</code> 判断是否相等。目标地址是 <code>PC4 + (SignExt(imm16) &lt;&lt; 2)</code>。将立即数先符号扩展，再把以指令字计量的偏移换算成字节。</p>
+<p>例如 <code>PC=0x3020</code>、<code>imm16=0xFFFE</code>。这个立即数表示从 <code>PC4</code> 往地址较小的方向退两个字槽，也就是偏移 −8 字节，因此目标为 <code>0x3024−8=0x301C</code>。同时满足 BEQ 译码、两个寄存器值相等和 <code>Run=1</code> 时，才允许两个 PC 缓冲器输出请求。测试时先给相同的两个值，确认进入目标地址，再换成不相等的两个值，确认沿后 PC 等于 <code>PC4</code>。</p>
+</section>
+<section aria-labelledby="test-programs">
+<h2 id="test-programs">七 把机器码放进 ROM 逐拍验证</h2>
+<p>下面两组是可以直接装载到 Logisim ROM 的 <code>v2.0 raw</code> 文本。每行一个 32 位机器码。装好以后，先把 <code>Reset</code> 拉高并给上升沿，让 PC 进入 <code>0x3000</code>。把时钟拨回低电平，再释放复位，随后手动单步。</p>
+<h3 id="section-23">第一组检查写回和跳转</h3>
+<pre tabindex="0"><code>v2.0 raw
+34010005
+34020007
+00221821
+08000c06
+3403dead
+00000000
+34048005
+08000c07</code></pre>
+<p>前两条 <code>ORI</code> 分别把 5 和 7 放进 <code>$1</code>、<code>$2</code>。执行地址 <code>0x3008</code> 的 <code>ADDU</code> 后，<code>$3</code> 应为 12。下一条在 <code>0x300C</code>，会直接跳到 <code>0x3018</code>，所以放在 <code>0x3010</code> 那条会把 <code>$3</code> 改为 <code>DEAD</code> 的指令应该被跳过。<code>0x3018</code> 的 <code>ORI</code> 将 <code>0x00008005</code> 写进 <code>$4</code>。最后 <code>0x301C</code> 自跳转，方便停下来核对寄存器。</p>
+<p>如果 <code>ADDU</code> 做完没有得到 12，从 <code>rsData</code>、<code>rtData</code> 和加法器输出查起。若先得到 12，稍后却变成 <code>DEAD</code>，就沿 J 的 <code>pcWriteEnable</code>、<code>pcOutputData</code> 和 Fetch 的 <code>NextPC</code> 查跳转。相同的最终现象可能来自两个不同的周期，单步记录能把它们区分开。</p>
+<h3 id="section-24">第二组检查访存和两种分支结果</h3>
+<pre tabindex="0"><code>v2.0 raw
+34010008
+3402002a
+ac22fffc
+8c23fffc
+10430001
+3404dead
+00612023
+10220001
+34050001
+08000c09</code></pre>
+<p>前两条把 <code>$1</code> 设成 8、<code>$2</code> 设成 <code>0x2A</code>。在 <code>0x3008</code> 执行 <code>sw $2,-4($1)</code>，沿后 RAM 的第 1 槽应存 <code>0x2A</code>。紧接着 <code>lw $3,-4($1)</code> 把它读进 <code>$3</code>。<code>0x3010</code> 的 <code>beq $2,$3,1</code> 应成立并跳到 <code>0x3018</code>。该处用减法得到 <code>$4=0x22</code>。<code>0x301C</code> 的第二条分支比较 <code>$1</code> 与 <code>$2</code>，由于二者不等，应顺序执行 <code>0x3020</code>，让 <code>$5=1</code>。程序最后停在 <code>0x3024</code> 的自跳转处。</p>
+<p>第一次讲联调时，可以只围绕 <code>SW</code> 那一拍做演示。点时钟前，先算出字节地址 4、物理槽 1 和写数据 <code>0x2A</code>，并判断写使能应为 1。让听众按这个顺序看探针。点钟后才打开 RAM，看槽里的实际变化。下一拍用 <code>LW</code> 做相反方向的追踪，从 RAM 返回线一直看回 GRF。</p>
+</section>
+<section aria-labelledby="grading-ports">
+<h2 id="grading-ports">八 按题图整理提交端口</h2>
+<figure><a href="./images/grader-outputs.png" title="打开原图"><img src="./images/grader-outputs.png" alt="main 内部用于评测的输出信号" width="577" height="715" loading="lazy" decoding="async" style="--figure-width:577px"></a><figcaption>图 17  main 内部用于评测的输出信号</figcaption></figure>
+<p>题图要求顶层叫 <code>main</code>。左侧是 1 位的 <code>Reset</code> 输入，右侧的输出按顺序排列。第一路 <code>Instr</code>（32 位）接机器码 <code>Instruction</code>。接下来三路是 <code>RegWrite</code>（1 位）、<code>RegAddr</code>（5 位）、<code>RegData</code>（32 位），分别接写使能、寄存器编号和写入数据。</p>
+<p>最后三路是 <code>MemWrite</code>（1 位）、<code>MemAddr</code>（5 位）、<code>MemData</code>（32 位）。<code>MemAddr</code> 接 <code>MemWordIndex</code>，也就是送入 RAM 的槽号。<code>MemData</code> 接写入 RAM 的数据线。按题图放置输出 Pin，并在子电路外观中确认端口的排列顺序。</p>
+<p>保留一个带测试程序的练习副本。提交副本按老师的要求清空 ROM，并检查课程提供的 GRF 已正确放入项目，处理外部库后重开文件核对。讲到这里，可以请听众任选 <code>addu</code>、<code>sw</code> 或 <code>j</code>，从机器码说到上升沿之后到底哪个值发生了变化。</p>
+</section>
+<section aria-labelledby="course-screenshots">
+<h2 id="course-screenshots">附录 课程原图</h2>
+<figure><a href="./images/course-instructions.png" title="打开原图"><img src="./images/course-instructions.png" alt="实验要求支持的七条指令" width="282" height="51" loading="lazy" decoding="async" style="--figure-width:282px"></a><figcaption>图 18  实验要求支持的七条指令</figcaption></figure>
+<figure><a href="./images/course-requirements.png" title="打开原图"><img src="./images/course-requirements.png" alt="课程原图中的容量、复位和提交要求" width="1012" height="1150" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 19  课程原图中的容量、复位和提交要求</figcaption></figure>
+<figure><a href="./images/submission-ports.png" title="打开原图"><img src="./images/submission-ports.png" alt="课程原图中的顶层端口和顺序" width="1065" height="1012" loading="lazy" decoding="async" style="--figure-width:820px"></a><figcaption>图 20  课程原图中的顶层端口和顺序</figcaption></figure>
+</section>
+<section aria-labelledby="references">
+<h2 id="references">资料</h2>
+<p><a href="https://s3-eu-west-1.amazonaws.com/downloads-mips/documents/MD00565-2B-MIPS32-QRC-01.01.pdf">MIPS32 指令集速查</a></p>
+<p><a href="https://cburch.com/logisim/docs/2.7/en/html/libs/mem/ram.html">Logisim 2.7 RAM 文档</a></p>
+<p><a href="https://cburch.com/logisim/docs/2.7/en/html/libs/gates/controlled.html">Logisim 2.7 三态缓冲器</a></p>
+<p><a href="https://cburch.com/logisim/docs/2.7/en/html/libs/wiring/pull.html">Logisim 2.7 下拉电阻</a></p>
+</section>
+      <p class="note-bottom"><a href="../../index.html#archive">返回学习笔记</a></p>
+    </article>
+  </main>
+  <footer><div class="wrap footer-inner"><small>© 2026 x14oji3</small><a href="#top">返回顶部</a></div></footer>
+</body>
+</html>
